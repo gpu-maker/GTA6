@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Port Meridian</title>
+<meta name="claude:search" content="Port Meridian is an original open-world action game prototype that runs in the browser. You explore a low-poly island city on foot or behind the wheel: steal cars, trucks and motorbikes from traffic that obeys the lights, tune the procedural car radio, run from police cruisers that ram and set roadblocks as your wanted stars rise, buy guns and armor at Iron &amp; Lead Outfitters, rob gas stations, and take on delivery, getaway and street-race missions. It plays like a bold, flat-shaded 3D crime sandbox in the style of classic open-world games, built with Three.js and Jolt Physics.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: a late-afternoon arcade city: loud, warm, confident.
+IDEA: the HUD behaves like a sun-bleached transit map pinned over a living city.
+PICTURE: the city itself, full bleed; UI is small cards pinned to the edges.
+COLOUR and TYPE: deep harbour navy cards, sunset coral accent, gold stars, teal for armor; Anton for names, Rubik for UI.
+LAYOUT: canvas fills the screen; title card centred while loading; HUD hugs the corners; touch controls on phones.
+*/
+:root{--navy:#0e1a2b;--navy2:#16263d;--coral:#ff6b4a;--sun:#ffc145;--teal:#27c4b5;--ink:#f6f1e7;--mute:#9fb0c4}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--navy);color:var(--ink);font:15px/1.45 Rubik,system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}
+.card{background:rgba(14,26,43,.82);border:1px solid rgba(255,255,255,.08);border-radius:12px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+
+/* ---------- Loader / title card ---------- */
+#loader{position:fixed;inset:0;display:grid;place-items:center;z-index:20;transition:background .8s,opacity .5s;
+  background:radial-gradient(120% 90% at 50% 110%,#ff8a5c 0%,#c8456b 28%,#3a2a5c 55%,#0e1a2b 85%)}
+#loader.ready{background:linear-gradient(180deg,rgba(14,26,43,.15),rgba(14,26,43,.55))}
+#loader.gone{opacity:0;pointer-events:none}
+.title{text-align:center;padding:28px 32px;max-width:580px;width:calc(100% - 32px)}
+.title h1{font:400 clamp(48px,11vw,96px)/.95 Anton,Impact,sans-serif;margin:0;letter-spacing:.01em;
+  background:linear-gradient(180deg,#fff3c4 0%,var(--sun) 45%,var(--coral) 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 4px 0 rgba(0,0,0,.35))}
+.title .sub{color:#ffe7d6;font-weight:600;margin:10px 0 22px}
+.bar{height:10px;border-radius:6px;background:rgba(255,255,255,.15);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--sun),var(--coral));transition:width .2s}
+#status{margin-top:10px;color:#ffd9c7;font-size:14px;min-height:20px}
+#play{display:none;margin:18px auto 0;font:800 18px Rubik,sans-serif;color:var(--navy);background:var(--sun);border:0;border-radius:999px;padding:14px 34px;min-height:48px;cursor:pointer;box-shadow:0 6px 0 #c4831a}
+#play:hover{filter:brightness(1.07)}#play:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#loader.ready #play{display:inline-block}
+#loader.ready .bar,#loader.ready #status{display:none}
+.tip{margin-top:14px;color:#ffe7d6;font-size:13px}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .4s}
+#hud.on{opacity:1}
+#help{position:absolute;left:14px;top:14px;padding:12px 14px;font-size:13px;width:240px}
+#help h3{font:400 20px/1 Anton,sans-serif;margin:0 0 8px;color:var(--sun);letter-spacing:.02em}
+#help dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0}
+#help dt{color:var(--ink);font-weight:600;white-space:nowrap}#help dd{margin:0;color:var(--mute)}
+#help.hide{display:none}
+kbd{font:600 11px Rubik,sans-serif;background:rgba(255,255,255,.12);border-radius:4px;padding:1px 5px}
+#vitals{position:absolute;left:14px;bottom:14px;padding:10px 12px;width:210px}
+.vrow{display:flex;align-items:center;gap:8px;margin:3px 0;font-size:12px;color:var(--mute)}
+.vrow b{width:44px;font-weight:600}
+.vbar{flex:1;height:8px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden}
+.vbar i{display:block;height:100%;transition:width .2s}
+#hp i{background:linear-gradient(90deg,#3ad07a,#8ef0a8)}#ar i{background:linear-gradient(90deg,#1f8fd1,var(--teal))}
+#topright{position:absolute;right:14px;top:12px;text-align:right}
+#money{font:400 34px/1 Anton,sans-serif;color:#8ef0a8;text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 12px rgba(0,0,0,.25);white-space:nowrap}
+#clock{font:800 13px Rubik,sans-serif;color:#e9eef5;text-shadow:0 1px 2px rgba(0,0,0,.7);margin-top:4px;font-variant-numeric:tabular-nums}
+#cashUp{font:400 20px/1 Anton,sans-serif;color:#c9ffd9;text-shadow:0 2px 0 rgba(0,0,0,.5);min-height:22px;margin-top:2px}
+#stars{display:flex;gap:3px;justify-content:flex-end;margin-top:4px;opacity:.35;transition:opacity .3s}
+#stars.wanted{opacity:1}
+#stars.pulse{animation:pulse .9s ease-out}
+@keyframes pulse{0%{transform:scale(1.35)}100%{transform:scale(1)}}
+.star{width:28px;height:28px;display:block}
+.star svg{width:100%;height:100%;fill:rgba(255,255,255,.18);stroke:rgba(0,0,0,.55);stroke-width:1.2}
+.star.on svg{fill:var(--sun)}.star.dim svg{fill:rgba(255,193,69,.35)}
+#weapon{position:absolute;right:14px;bottom:14px;padding:8px 14px 8px 10px;min-width:190px;text-align:right;display:flex;align-items:center;gap:10px;justify-content:space-between;pointer-events:auto;cursor:pointer}
+#weapon:hover{border-color:rgba(255,193,69,.5)}
+#wIcon{width:64px;height:32px;color:#e9eef5;flex:none}#wIcon svg{width:100%;height:100%;display:block}
+#wName{font:400 20px/1.1 Anton,sans-serif;color:var(--sun);letter-spacing:.02em}
+#wAmmo{font:800 24px/1.1 Rubik,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+#wAmmo small{font-size:15px;color:var(--mute);font-weight:600}
+#cross{--gap:6px;position:absolute;left:50%;top:50%;width:0;height:0;display:none}
+#cross.show{display:block}
+#cross i{position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+#cross i:nth-child(1){width:2px;height:9px;left:-1px;top:calc(-9px - var(--gap))}
+#cross i:nth-child(2){width:2px;height:9px;left:-1px;top:var(--gap)}
+#cross i:nth-child(3){width:9px;height:2px;top:-1px;left:calc(-9px - var(--gap))}
+#cross i:nth-child(4){width:9px;height:2px;top:-1px;left:var(--gap)}
+#cross b{position:absolute;left:-1.5px;top:-1.5px;width:3px;height:3px;border-radius:50%;background:#fff}
+#cross.target i,#cross.target b{background:var(--coral)}
+#hitm{position:absolute;left:50%;top:50%;width:0;height:0;opacity:0}
+#hitm.show{opacity:1}
+#hitm:before,#hitm:after{content:"";position:absolute;left:-11px;top:-1px;width:22px;height:2px;background:#fff;transform:rotate(45deg);box-shadow:0 0 0 1px rgba(0,0,0,.5)}
+#hitm:after{transform:rotate(-45deg)}
+#hitm.head:before,#hitm.head:after{background:var(--sun)}#hitm.kill:before,#hitm.kill:after{background:#ff3b3b;width:28px;left:-14px}
+#scope{position:absolute;inset:0;display:none;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 34vmin,rgba(0,0,0,.92) 34.5vmin)}
+#scope.show{display:block}
+#scope:before,#scope:after{content:"";position:absolute;background:rgba(0,0,0,.85)}
+#scope:before{left:50%;top:15%;bottom:15%;width:2px;margin-left:-1px}#scope:after{top:50%;left:20%;right:20%;height:2px;margin-top:-1px}
+#hurt{position:absolute;inset:0;opacity:0;background:radial-gradient(circle at 50% 50%,transparent 45%,rgba(200,20,20,.55) 100%)}
+.prog{position:absolute;left:50%;bottom:180px;transform:translateX(-50%);padding:10px 14px;width:min(360px,80vw);display:none;text-align:center}
+.prog.show{display:block}
+.prog .lbl{font-weight:800;font-size:13px;margin-bottom:6px}
+.prog .bar i{transition:none}
+#arrest .bar i{background:linear-gradient(90deg,#4fa8ff,#1d6fd8)}
+#poi{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:6px 12px;display:none;align-items:center;gap:8px;font-size:13px;white-space:nowrap}
+#poi.show{display:flex}
+#poi b{color:#ffb38f}
+#poiArrow{width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:14px solid var(--coral);display:block}
+body.wheelOpen #toast,body.wheelOpen #district,body.wheelOpen #mark{visibility:hidden}
+#district{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);text-align:center;opacity:0;transition:opacity .6s}
+#district.show{opacity:1}
+#district .n{font:400 clamp(30px,5vw,44px)/1 Anton,sans-serif;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.45)}
+#district .k{font-weight:800;font-size:12px;color:var(--sun);text-shadow:0 1px 0 rgba(0,0,0,.6)}
+#toast{position:absolute;left:50%;top:16%;transform:translateX(-50%);padding:10px 16px;font-weight:600;opacity:0;transition:opacity .3s;max-width:min(560px,90vw);text-align:center}
+#toast.show{opacity:1}
+#stats{position:absolute;right:14px;top:120px;padding:8px 10px;font:12px/1.5 ui-monospace,Menlo,monospace;color:#cfe;display:none;white-space:pre}
+#stats.show{display:block}
+#mark{position:absolute;left:240px;bottom:18px;font:400 16px Anton,sans-serif;color:rgba(255,255,255,.45);letter-spacing:.04em}
+
+
+/* ---------- Minimap ---------- */
+#mapWrap{position:absolute;left:14px;bottom:76px;width:200px;height:200px;border-radius:50%;overflow:hidden;border:3px solid rgba(14,26,43,.9);box-shadow:0 0 0 1px rgba(255,255,255,.15),0 6px 18px rgba(0,0,0,.35);background:#1d4e7a}
+#map{width:100%;height:100%;display:block}
+#vitals{bottom:14px;width:200px}
+#mark{left:230px}
+/* ---------- Objective / prompt / banner ---------- */
+#obj{position:absolute;left:50%;top:12px;transform:translateX(-50%);padding:7px 14px;display:none;align-items:center;gap:12px;font-size:13px;max-width:min(620px,94vw)}
+#obj.show{display:flex}
+#objArrow{width:0;height:0;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:16px solid var(--sun);display:block;flex:none}
+#objTitle{font:400 15px/1.1 Anton,sans-serif;color:var(--sun);letter-spacing:.03em}
+#objText{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#objRight{display:flex;flex-direction:column;align-items:flex-end;margin-left:auto}
+#objTimer{font:800 20px/1 Rubik,sans-serif;font-variant-numeric:tabular-nums}#objTimer.low{color:var(--coral)}
+#objDist{color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+#prompt{position:absolute;left:50%;bottom:140px;transform:translateX(-50%);padding:8px 14px;font-weight:700;display:none;white-space:nowrap}
+#prompt.show{display:block}#prompt kbd{font-size:13px;background:var(--sun);color:#1b1d21;padding:1px 7px}
+#banner{position:absolute;left:0;right:0;top:24%;text-align:center;opacity:0;transition:opacity .35s;pointer-events:none}
+#banner.show{opacity:1}
+#bBig{font:400 clamp(44px,8vw,86px)/1 Anton,sans-serif;color:var(--sun);text-shadow:0 4px 0 rgba(0,0,0,.5);letter-spacing:.03em}
+#banner.fail #bBig{color:var(--coral)}#banner.pass #bBig{color:#8ef0a8}
+#bSmall{font-weight:700;font-size:16px;color:#fff;text-shadow:0 2px 3px rgba(0,0,0,.7);margin-top:6px}
+#countdown{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:400 120px/1 Anton,sans-serif;color:#fff;text-shadow:0 6px 0 rgba(0,0,0,.45);display:none}
+#countdown.show{display:block}
+/* ---------- Speedometer ---------- */
+#speedo{position:absolute;right:14px;bottom:14px;padding:10px 14px;width:220px;display:none}
+#speedo.show{display:block}
+body.driving #weapon{display:none}
+.spd{display:flex;align-items:baseline;gap:6px;justify-content:flex-end}
+#kmh{font:400 46px/1 Anton,sans-serif;font-variant-numeric:tabular-nums;color:#fff}
+.spd span{color:var(--mute);font-weight:700;font-size:13px}
+#vName{font:400 16px/1.2 Anton,sans-serif;color:var(--sun);text-align:right;letter-spacing:.02em;margin:2px 0 6px}
+#vHp i{background:linear-gradient(90deg,#ff9f43,#ffd166)}#vHp.low i{background:linear-gradient(90deg,#ff3b3b,#ff7a5a)}
+#radioLine{margin-top:7px;font-size:12px;color:#cfe3ff;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#radioLine b{color:#fff}
+/* ---------- Modals: shop + pause ---------- */
+.modal{position:fixed;inset:0;z-index:12;display:none;place-items:center;background:rgba(8,12,20,.62);padding:16px}
+.modal.show{display:grid}
+.modal button{font:700 14px Rubik,sans-serif;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:9px;padding:9px 14px;cursor:pointer}
+.modal button:hover{background:rgba(255,255,255,.14)}
+.modal button.primary{background:var(--sun);color:#1b1d21;border-color:var(--sun)}
+.modal button:disabled{opacity:.4;cursor:not-allowed}
+.shopCard{width:min(860px,96vw);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;padding:0}
+.shopCard header{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid rgba(255,255,255,.08);background:#1b1d21}
+.shopCard h2{margin:0;font:400 30px/1 Anton,sans-serif;color:#e8c15a;letter-spacing:.03em}
+.shopCard h2 small{font:700 12px Rubik,sans-serif;color:#cdbf98;letter-spacing:.12em;margin-left:6px}
+#shopMoney{margin-left:auto;font:400 26px Anton,sans-serif;color:#8ef0a8}
+.shopBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);min-height:0;flex:1}
+#shopList{list-style:none;margin:0;padding:8px;overflow:auto;max-height:64vh;border-right:1px solid rgba(255,255,255,.08)}
+#shopList .grp{font:800 11px Rubik,sans-serif;letter-spacing:.14em;color:var(--mute);padding:10px 8px 4px;text-transform:uppercase}
+#shopList .it{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:10px;padding:7px 8px;border-radius:9px;cursor:pointer;border:1px solid transparent}
+#shopList .it:hover{background:rgba(255,255,255,.05)}
+#shopList .it.sel{background:rgba(232,193,90,.14);border-color:rgba(232,193,90,.6)}
+#shopList .it.off .nm,#shopList .it.off .ic{opacity:.42}
+#shopList .ic{width:52px;height:26px;color:#e9eef5}#shopList .ic svg{width:100%;height:100%;display:block}
+#shopList .nm{font-weight:700}
+#shopList .pr{font:800 14px Rubik,sans-serif;color:#8ef0a8;text-align:right}
+#shopList .why{display:block;font-size:11px;color:var(--coral);font-weight:700}
+#shopList .it.owned .why{color:var(--teal)}
+#shopDetail{padding:14px 18px;display:flex;flex-direction:column;gap:8px}
+#shopPreview{width:100%;aspect-ratio:16/9;border-radius:10px;background:radial-gradient(circle at 50% 40%,#2a3b52,#101a28)}
+#shopName{margin:0;font:400 26px/1 Anton,sans-serif;color:var(--sun)}
+#shopBlurb{margin:0;color:#cfd8e3;font-size:13px}
+.stat{display:grid;grid-template-columns:78px 1fr;align-items:center;gap:8px;font-size:12px;color:var(--mute);font-weight:600}
+.stat .vbar i{background:linear-gradient(90deg,#ff6b4a,#ffc145)}
+.buyRow{display:flex;align-items:center;gap:10px;margin-top:auto;padding-top:6px}
+#shopWhy{color:var(--coral);font-weight:700;font-size:13px}
+.shopCard footer{padding:8px 18px;color:var(--mute);font-size:12px;border-top:1px solid rgba(255,255,255,.08)}
+.pauseCard{width:min(640px,94vw);max-height:92vh;overflow:auto;padding:18px 20px}
+.pauseCard h2{margin:0 0 10px;font:400 44px/1 Anton,sans-serif;color:var(--sun);letter-spacing:.04em}
+.pauseCard nav{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.pauseCard nav button.on{background:rgba(255,193,69,.18);border-color:var(--sun);color:var(--sun)}
+.pauseCard section{display:none}.pauseCard section.on{display:block}
+.ctl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px;margin:0}
+.ctl dt{font-weight:700;white-space:nowrap}.ctl dd{margin:0;color:var(--mute)}
+.ctl h4{grid-column:1/-1;margin:10px 0 2px;font:400 17px Anton,sans-serif;color:var(--sun);letter-spacing:.03em}
+.setRow{display:grid;grid-template-columns:150px 1fr auto;align-items:center;gap:12px;margin:12px 0;font-weight:600;font-size:14px}
+.setRow input[type=range]{width:100%;accent-color:var(--sun)}
+.seg3{display:flex;gap:6px}.seg3 button.on{background:var(--sun);color:#1b1d21;border-color:var(--sun)}
+.setVal{color:var(--mute);font-variant-numeric:tabular-nums;min-width:38px;text-align:right}
+@media (max-width:700px){.shopBody{grid-template-columns:1fr}#shopList{max-height:34vh;border-right:0;border-bottom:1px solid rgba(255,255,255,.08)}#shopPreview{max-height:24vh}.setRow{grid-template-columns:1fr;gap:4px}}
+
+/* ---------- Weapon wheel ---------- */
+#wheel{position:fixed;inset:0;z-index:8;display:none;place-items:center;align-content:center;gap:6px;background:radial-gradient(circle,rgba(14,26,43,.25),rgba(14,26,43,.72));pointer-events:none}
+#wheel.show{display:grid}
+#wheel.toggle{pointer-events:auto}
+#wheelSvg{width:min(460px,92vmin);height:min(460px,92vmin);pointer-events:auto;overflow:visible;filter:drop-shadow(0 6px 18px rgba(0,0,0,.35))}
+#wheelSvg .seg{cursor:pointer}
+#wheelSvg .slice{fill:rgba(14,26,43,.86);stroke:rgba(255,255,255,.14);stroke-width:2;transition:fill .12s}
+#wheelSvg .ico{color:#e9eef5;overflow:visible}
+#wheelSvg .nm{font:400 15px Anton,Impact,sans-serif;fill:#e9eef5;text-anchor:middle;letter-spacing:.02em}
+#wheelSvg .am{font:700 12px Rubik,sans-serif;fill:var(--mute);text-anchor:middle}
+#wheelSvg .key{font:700 11px Rubik,sans-serif;fill:rgba(255,255,255,.35);text-anchor:middle}
+#wheelSvg .seg.cur .slice{stroke:rgba(39,196,181,.7)}
+#wheelSvg .seg.sel .slice{fill:rgba(255,193,69,.3);stroke:var(--sun);stroke-width:3}
+#wheelSvg .seg.sel .ico{color:var(--sun)}#wheelSvg .seg.sel .nm{fill:var(--sun)}
+#wheelSvg .seg.off{opacity:.32}
+#wheelSvg .hub{fill:rgba(10,18,30,.92);stroke:rgba(255,255,255,.14);stroke-width:2}
+#wheelSvg .hubName{font:400 21px Anton,Impact,sans-serif;fill:var(--sun);text-anchor:middle}
+#wheelSvg .hubAmmo{font:700 12px Rubik,sans-serif;fill:#e9eef5;text-anchor:middle}
+#wheelSvg .statL{font:600 9px Rubik,sans-serif;fill:var(--mute)}
+#wheelSvg .statBg{fill:rgba(255,255,255,.14)}#wheelSvg .statFg{fill:var(--coral)}
+#wheelHint{font-weight:600;font-size:13px;color:#ffe7d6;text-align:center;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+
+/* ---------- Death / arrest screen ---------- */
+#over{position:fixed;inset:0;z-index:9;display:grid;place-items:center;align-content:center;gap:8px;background:rgba(10,12,18,.55);opacity:0;pointer-events:none;transition:opacity .8s;text-align:center;padding:20px}
+#over.show{opacity:1}
+#overBig{font:400 clamp(56px,13vw,120px)/1 Anton,sans-serif;color:var(--coral);text-shadow:0 5px 0 rgba(0,0,0,.5);letter-spacing:.03em}
+#overSmall{font-weight:600;color:#ffe7d6;max-width:520px}
+
+/* ---------- Touch ---------- */
+#touch{position:fixed;inset:0;z-index:6;display:none}
+#touch.on{display:block}
+#joy{position:absolute;width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(14,26,43,.25);display:none;transform:translate(-50%,-50%)}
+#knob{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px;border-radius:50%;background:rgba(255,255,255,.55)}
+.tbtn{position:absolute;width:64px;height:64px;border-radius:50%;background:rgba(14,26,43,.55);border:2px solid rgba(255,255,255,.4);color:#fff;font:800 13px Rubik,sans-serif;display:grid;place-items:center}
+.tbtn.on{background:var(--coral);border-color:#fff}
+#bFire{right:22px;bottom:96px;width:84px;height:84px;font-size:15px;background:rgba(200,50,40,.55)}
+#bJump{right:24px;bottom:18px;width:66px;height:66px}
+#bAim{right:118px;bottom:128px}#bRun{right:104px;bottom:28px;width:58px;height:58px;font-size:12px}#bWpn{right:30px;bottom:186px;width:56px;height:56px;font-size:12px}
+#bCar{right:104px;bottom:188px;width:56px;height:56px;font-size:12px;display:none;background:rgba(39,196,181,.5)}#bCar.show{display:grid}
+#bUse{right:170px;bottom:188px;width:56px;height:56px;font-size:12px;display:none;background:rgba(255,193,69,.5);color:#1b1d21}#bUse.show{display:grid}
+#bPause{top:10px;right:12px;width:40px;height:40px;font-size:14px}
+body.driving #bAim,body.driving #bFire,body.driving #bWpn,body.driving #bRun{display:none}
+body.touch #mapWrap{left:auto;right:12px;bottom:auto;top:54px;width:110px;height:110px}
+body.touch #speedo{right:auto;left:14px;bottom:auto;top:86px;width:170px;padding:6px 10px}
+body.touch #kmh{font-size:32px}
+body.touch #prompt{bottom:auto;top:40%}
+body.touch #obj{top:auto;bottom:10px;max-width:56vw}
+body.touch #mark{display:none}
+body.touch #vitals{top:12px;bottom:auto;width:180px}
+body.touch #weapon{right:auto;left:14px;bottom:auto;top:86px;min-width:150px;text-align:left;padding:6px 12px;flex-direction:row-reverse}
+body.touch #topright{right:136px}
+body.touch #district{bottom:auto;top:64px}
+body.touch .prog{bottom:auto;top:30%}
+@media (max-width:700px){#vitals{width:170px;top:12px;bottom:auto;left:12px}#district{bottom:auto;top:70px}#mark{display:none}}
+@media (prefers-reduced-motion:reduce){#district,#toast,#hud,#loader,#over{transition:none}#stars.pulse{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+
+<div id="loader">
+  <div class="title">
+    <h1>PORT MERIDIAN</h1>
+    <div class="sub">An island city that never sleeps</div>
+    <div class="bar"><i id="prog"></i></div>
+    <div id="status">Starting engine…</div>
+    <button id="play" type="button">Hit the streets</button>
+    <div class="tip" id="tip">Cars, traffic, gun stores and three missions</div>
+  </div>
+</div>
+
+<div id="hud">
+  <div id="topright"><div id="money">$0</div><div id="cashUp"></div><div id="stars"></div><div id="clock"></div></div>
+  <div id="vitals" class="card">
+    <div class="vrow"><b>Health</b><div class="vbar" id="hp"><i style="width:100%"></i></div></div>
+    <div class="vrow"><b>Armor</b><div class="vbar" id="ar"><i style="width:0%"></i></div></div>
+  </div>
+  <div id="weapon" class="card" title="Weapon wheel (hold Tab)"><span id="wIcon"></span><div><div id="wName">Fists</div><div id="wAmmo">&nbsp;</div></div></div>
+  <div id="obj" class="card"><span id="objArrow"></span><div><div id="objTitle"></div><div id="objText"></div></div><div id="objRight"><b id="objTimer"></b><span id="objDist"></span></div></div>
+  <div id="mapWrap"><canvas id="map" width="200" height="200" aria-label="Minimap"></canvas></div>
+  <div id="speedo" class="card"><div class="spd"><b id="kmh">0</b><span>km/h</span></div><div id="vName"></div><div class="vbar" id="vHp"><i style="width:100%"></i></div><div id="radioLine"></div></div>
+  <div id="prompt" class="card"></div>
+  <div id="banner"><div id="bBig"></div><div id="bSmall"></div></div>
+  <div id="countdown"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="hitm"></div>
+  <div id="scope"></div>
+  <div id="hurt"></div>
+  <div id="rob" class="card prog"><div class="lbl">Robbing the till: keep the gun on the clerk</div><div class="bar"><i id="robBar"></i></div></div>
+  <div id="arrest" class="card prog"><div class="lbl">You're being arrested: get away or fight back!</div><div class="bar"><i id="arrestBar"></i></div></div>
+  <div id="district"><div class="n" id="dName"></div><div class="k" id="dKind"></div></div>
+  <div id="toast" class="card"></div>
+  <div id="stats" class="card"></div>
+  <div id="mark">PORT MERIDIAN</div>
+</div>
+
+<div id="wheel"><svg id="wheelSvg" viewBox="-220 -220 440 440" role="menu" aria-label="Weapon wheel"></svg><div id="wheelHint"></div></div>
+<div id="over"><div id="overBig"></div><div id="overSmall"></div></div>
+
+<div id="shop" class="modal" role="dialog" aria-label="Iron &amp; Lead Outfitters">
+  <div class="shopCard card">
+    <header><h2>IRON &amp; LEAD<small>OUTFITTERS</small></h2><div id="shopMoney"></div><button id="shopClose" type="button" aria-label="Leave the shop">Leave</button></header>
+    <div class="shopBody">
+      <ul id="shopList"></ul>
+      <div id="shopDetail">
+        <canvas id="shopPreview" width="480" height="270"></canvas>
+        <h3 id="shopName"></h3><p id="shopBlurb"></p>
+        <div id="shopStats"></div>
+        <div class="buyRow"><button id="shopBuy" class="primary" type="button">Buy</button><span id="shopWhy"></span></div>
+      </div>
+    </div>
+    <footer>↑ ↓ choose · Enter buy · Esc leave</footer>
+  </div>
+</div>
+
+<div id="pause" class="modal" role="dialog" aria-label="Pause menu">
+  <div class="pauseCard card">
+    <h2>PAUSED</h2>
+    <nav><button type="button" class="primary" id="pResume">Resume</button><button type="button" data-tab="controls" class="on">Controls</button><button type="button" data-tab="settings">Settings</button></nav>
+    <section id="tab-controls" class="on">
+      <dl class="ctl">
+        <h4>On foot</h4>
+        <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · Mouse</dt><dd>Move · look</dd>
+        <dt><kbd>Shift</kbd> · <kbd>Space</kbd></dt><dd>Sprint · jump</dd>
+        <dt>Right-click · Left-click</dt><dd>Aim (guard with fists) · shoot, punch, throw</dd>
+        <dt><kbd>R</kbd></dt><dd>Reload</dd>
+        <dt>Hold <kbd>Tab</kbd></dt><dd>Weapon wheel (or click your weapon; <kbd>1</kbd>–<kbd>7</kbd>, <kbd>Q</kbd>)</dd>
+        <dt><kbd>F</kbd></dt><dd>Get in a vehicle, or pull the driver out</dd>
+        <dt><kbd>E</kbd></dt><dd>Use: shop at the Iron &amp; Lead counter</dd>
+        <h4>Driving</h4>
+        <dt><kbd>W</kbd> · <kbd>S</kbd></dt><dd>Accelerate · brake, then reverse</dd>
+        <dt><kbd>A</kbd> · <kbd>D</kbd></dt><dd>Steer</dd>
+        <dt><kbd>Space</kbd></dt><dd>Handbrake (drift)</dd>
+        <dt><kbd>H</kbd> · <kbd>R</kbd></dt><dd>Horn · next radio station</dd>
+        <dt><kbd>F</kbd></dt><dd>Get out (bail out at speed)</dd>
+        <h4>The city</h4>
+        <dt>Markers</dt><dd>Walk into a lettered marker on the map to start a mission (no wanted level)</dd>
+        <dt>Gas stations</dt><dd>Aim a gun at the clerk and hold it to rob the till</dd>
+        <dt>Stars</dt><dd>Stay out of sight of the police until they fade</dd>
+        <dt><kbd>Esc</kbd> · <kbd>`</kbd></dt><dd>Pause · performance stats</dd>
+      </dl>
+    </section>
+    <section id="tab-settings">
+      <div class="setRow"><span>Graphics quality</span><div class="seg3" id="setQuality"><button type="button" data-q="low">Low</button><button type="button" data-q="medium">Medium</button><button type="button" data-q="high">High</button><button type="button" data-q="ultra">Ultra</button></div><span></span></div>
+      <div class="setRow"><label for="setSens">Mouse sensitivity</label><input id="setSens" type="range" min="0.3" max="2.5" step="0.05"><span class="setVal" id="setSensV"></span></div>
+      <div class="setRow"><label for="setInvert">Invert look up/down</label><input id="setInvert" type="checkbox"><span></span></div>
+      <div class="setRow"><label for="setVol">Master volume</label><input id="setVol" type="range" min="0" max="1" step="0.05"><span class="setVal" id="setVolV"></span></div>
+      <div class="setRow"><label for="setRadio">Radio volume</label><input id="setRadio" type="range" min="0" max="1" step="0.05"><span class="setVal" id="setRadioV"></span></div>
+    </section>
+  </div>
+</div>
+
+<div id="touch">
+  <div id="joy"><div id="knob"></div></div>
+  <div class="tbtn" id="bWpn">WPN</div>
+  <div class="tbtn" id="bAim">AIM</div>
+  <div class="tbtn" id="bFire">FIRE</div>
+  <div class="tbtn" id="bRun">RUN</div>
+  <div class="tbtn" id="bJump">JUMP</div>
+  <div class="tbtn" id="bCar">CAR</div>
+  <div class="tbtn" id="bUse">USE</div>
+  <div class="tbtn" id="bPause">II</div>
+</div>
+
+<script>
+// If the game cannot start, say why on screen instead of leaving a blank page.
+(function () {
+  function show(msg) {
+    var d = document.getElementById('bootError');
+    if (!d) {
+      d = document.createElement('div'); d.id = 'bootError';
+      d.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);max-width:640px;width:90%;z-index:99999;background:#1b1f27;color:#fff;font:15px/1.5 system-ui,sans-serif;padding:22px 26px;border-radius:12px;box-shadow:0 10px 40px rgba(0,0,0,.6);white-space:pre-wrap';
+      d.textContent = 'Port Meridian could not start.\n\n';
+      (document.body || document.documentElement).appendChild(d);
+    }
+    d.textContent += msg + '\n';
+  }
+  window.addEventListener('error', function (e) {
+    var t = e.target;
+    if (t && t !== window && (t.src || t.href)) { if (/\.js($|\?)/.test(t.src || '')) show('Some of the game\'s files did not load (starting from ' + (t.src || t.href).split('/').pop() + ').\nCheck that every file and the whole lib folder were uploaded next to index.html, with the same names.'); return; }
+    show('Error: ' + (e.message || e.error) + (e.filename ? '\n  in ' + e.filename + ':' + e.lineno : ''));
+  }, true);
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason; show('Error: ' + (r && (r.message || r)) + (r && r.stack ? '\n' + String(r.stack).split('\n').slice(0, 3).join('\n') : ''));
+  });
+  var c = document.createElement('canvas');
+  if (!(c.getContext('webgl2') || c.getContext('webgl'))) show('This browser has WebGL turned off, and the game needs it to draw the city. Try Chrome, Edge, Firefox or Safari with hardware acceleration on.');
+})();
+</script>
+<!-- The whole game is one plain script (built from src/ by build.mjs), so this page also works when opened straight from disk. -->
+<script src="./game.js"></script>
+</body>
+</html>
